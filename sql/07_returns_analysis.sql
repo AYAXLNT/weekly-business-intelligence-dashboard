@@ -9,7 +9,8 @@ USE WeeklyBusinessIntelligence;
 GO
 
 -- =========================================
--- 1. WEEKLY RETURNS SUMMARY
+-- 1. DEFINE THE REPORTING PERIOD
+-- Current week: Monday to today (inclusive)
 -- =========================================
 
 DECLARE @Today DATE = CAST(GETDATE() AS DATE);
@@ -23,18 +24,26 @@ DECLARE @WeekStart DATE =
 
 DECLARE @WeekEnd DATE = DATEADD(DAY, 1, @Today);
 
+-- =========================================
+-- 2. WEEKLY RETURNS SUMMARY
+-- =========================================
+
 SELECT
+    @WeekStart AS ReportStartDate,
+    @Today AS ReportEndDate,
     COUNT(DISTINCT r.ReturnID) AS TotalReturnRecords,
-    SUM(r.QuantityReturned) AS TotalUnitsReturned
+    COALESCE(SUM(r.QuantityReturned), 0)
+        AS TotalUnitsReturned
 FROM dbo.Returns r
 WHERE r.ReturnDate >= @WeekStart
   AND r.ReturnDate < @WeekEnd;
 
 -- =========================================
--- 2. RETURNS BY PRODUCT
+-- 3. ALL-TIME RETURNS BY PRODUCT
 -- =========================================
 
 SELECT
+    p.ProductID,
     p.ProductName,
     p.Category,
     SUM(r.QuantityReturned) AS TotalUnitsReturned,
@@ -45,15 +54,17 @@ INNER JOIN dbo.SalesDetails sd
 INNER JOIN dbo.Products p
     ON sd.ProductID = p.ProductID
 GROUP BY
+    p.ProductID,
     p.ProductName,
     p.Category
 ORDER BY TotalUnitsReturned DESC;
 
 -- =========================================
--- 3. RETURNS BY BRANCH
+-- 4. ALL-TIME RETURNS BY BRANCH
 -- =========================================
 
 SELECT
+    b.BranchID,
     b.BranchName,
     SUM(r.QuantityReturned) AS TotalUnitsReturned,
     COUNT(DISTINCT r.ReturnID) AS ReturnRecords
@@ -64,15 +75,18 @@ INNER JOIN dbo.Sales s
     ON sd.SaleID = s.SaleID
 INNER JOIN dbo.Branches b
     ON s.BranchID = b.BranchID
-GROUP BY b.BranchName
+GROUP BY
+    b.BranchID,
+    b.BranchName
 ORDER BY TotalUnitsReturned DESC;
 
 -- =========================================
--- 4. ANALYSE REASONS FOR RETURNS
+-- 5. ANALYSE ALL-TIME REASONS FOR RETURNS
 -- =========================================
 
 SELECT
-    ReturnReason,
+    COALESCE(ReturnReason, 'Not Specified')
+        AS ReturnReason,
     COUNT(*) AS TotalReturnRecords,
     SUM(QuantityReturned) AS TotalUnitsReturned
 FROM dbo.Returns
@@ -80,13 +94,16 @@ GROUP BY ReturnReason
 ORDER BY TotalReturnRecords DESC;
 
 -- =========================================
--- 5. CALCULATE ALL-TIME RETURN RATE
+-- 6. CALCULATE ALL-TIME RETURN RATE BY PRODUCT
 -- =========================================
 
 SELECT
+    p.ProductID,
     p.ProductName,
+    p.Category,
     SUM(sd.Quantity) AS TotalUnitsSold,
-    COALESCE(SUM(r.ReturnedQty), 0) AS TotalUnitsReturned,
+    COALESCE(SUM(r.ReturnedQty), 0)
+        AS TotalUnitsReturned,
     CAST(
         COALESCE(SUM(r.ReturnedQty), 0) * 100.0
         / NULLIF(SUM(sd.Quantity), 0)
@@ -104,11 +121,14 @@ LEFT JOIN
     GROUP BY SalesDetailID
 ) r
     ON sd.SalesDetailID = r.SalesDetailID
-GROUP BY p.ProductName
+GROUP BY
+    p.ProductID,
+    p.ProductName,
+    p.Category
 ORDER BY ReturnRatePercentage DESC;
 
 -- =========================================
--- 6. RETURN DETAILS FOR INVESTIGATION
+-- 7. RETURN DETAILS FOR INVESTIGATION
 -- =========================================
 
 SELECT
@@ -130,5 +150,5 @@ INNER JOIN dbo.Products p
     ON sd.ProductID = p.ProductID
 ORDER BY r.ReturnDate DESC;
 
-PRINT 'Returns analysis completed.';
+PRINT 'Returns analysis completed successfully.';
 GO
