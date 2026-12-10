@@ -19,10 +19,21 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
+    IF @StartDate IS NULL
+       OR @EndDate IS NULL
+       OR @StartDate >= @EndDate
+    BEGIN
+        THROW 50001, 'Invalid reporting dates. StartDate must be earlier than EndDate.', 1;
+    END;
+
     SELECT
+        @StartDate AS ReportStartDate,
+        DATEADD(DAY, -1, @EndDate) AS ReportEndDate,
         COUNT(DISTINCT s.SaleID) AS TotalTransactions,
-        SUM(sd.Quantity) AS TotalUnitsSold,
-        SUM(sd.Quantity * sd.UnitPrice) AS TotalRevenue,
+        COALESCE(SUM(sd.Quantity), 0) AS TotalUnitsSold,
+        COALESCE(
+            SUM(sd.Quantity * sd.UnitPrice), 0
+        ) AS TotalRevenue,
         COUNT(DISTINCT s.BranchID) AS ActiveBranches
     FROM dbo.Sales s
     INNER JOIN dbo.SalesDetails sd
@@ -42,7 +53,9 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT
+        b.BranchID,
         b.BranchName,
+        p.ProductID,
         p.ProductName,
         i.OnHandQty,
         i.ReorderLevel,
@@ -53,7 +66,7 @@ BEGIN
         ON i.BranchID = b.BranchID
     INNER JOIN dbo.Products p
         ON i.ProductID = p.ProductID
-    WHERE i.OnHandQty <= i.ReorderLevel
+    WHERE i.OnHandQty < i.ReorderLevel
     ORDER BY ReplenishmentQty DESC;
 END;
 GO
@@ -69,8 +82,16 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
+    IF @StartDate IS NULL
+       OR @EndDate IS NULL
+       OR @StartDate >= @EndDate
+    BEGIN
+        THROW 50002, 'Invalid reporting dates. StartDate must be earlier than EndDate.', 1;
+    END;
+
     SELECT
-        ReturnReason,
+        COALESCE(ReturnReason, 'Not Specified')
+            AS ReturnReason,
         COUNT(*) AS TotalReturnRecords,
         SUM(QuantityReturned) AS TotalUnitsReturned
     FROM dbo.Returns
