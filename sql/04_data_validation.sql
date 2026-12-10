@@ -61,18 +61,21 @@ WHERE OnHandQty < 0
 GO
 
 -- =========================================
--- 6. CHECK RETURNS EXCEEDING SOLD QUANTITY
+-- 6. CHECK CUMULATIVE RETURNS EXCEEDING
+--    ORIGINAL SOLD QUANTITY
 -- =========================================
 
 SELECT
-    r.ReturnID,
-    r.SalesDetailID,
-    r.QuantityReturned,
-    sd.Quantity AS QuantitySold
-FROM dbo.Returns r
-INNER JOIN dbo.SalesDetails sd
-    ON r.SalesDetailID = sd.SalesDetailID
-WHERE r.QuantityReturned > sd.Quantity;
+    sd.SalesDetailID,
+    sd.Quantity AS QuantitySold,
+    SUM(r.QuantityReturned) AS TotalQuantityReturned
+FROM dbo.SalesDetails sd
+INNER JOIN dbo.Returns r
+    ON sd.SalesDetailID = r.SalesDetailID
+GROUP BY
+    sd.SalesDetailID,
+    sd.Quantity
+HAVING SUM(r.QuantityReturned) > sd.Quantity;
 GO
 
 -- =========================================
@@ -100,5 +103,18 @@ FROM dbo.Returns
 WHERE ReturnDate > CAST(GETDATE() AS DATE);
 GO
 
-PRINT 'Data validation checks completed.';
+-- =========================================
+-- 9. CHECK SALES DATED IN THE FUTURE
+-- =========================================
+
+SELECT *
+FROM dbo.Sales
+WHERE SaleDate > CAST(GETDATE() AS DATE);
+GO
+
+-- =========================================
+-- 10. DATA VALIDATION COMPLETED
+-- =========================================
+
+PRINT 'Data validation checks completed successfully.';
 GO
