@@ -10,7 +10,7 @@ GO
 
 -- =========================================
 -- 1. DEFINE THE REPORTING PERIOD
--- Current week: Monday to today
+-- Current week: Monday to today (inclusive)
 -- =========================================
 
 DECLARE @Today DATE = CAST(GETDATE() AS DATE);
@@ -29,9 +29,13 @@ DECLARE @WeekEnd DATE = DATEADD(DAY, 1, @Today);
 -- =========================================
 
 SELECT
+    @WeekStart AS ReportStartDate,
+    @Today AS ReportEndDate,
     COUNT(DISTINCT s.SaleID) AS TotalTransactions,
-    SUM(sd.Quantity) AS TotalUnitsSold,
-    SUM(sd.Quantity * sd.UnitPrice) AS TotalRevenue,
+    COALESCE(SUM(sd.Quantity), 0) AS TotalUnitsSold,
+    COALESCE(
+        SUM(sd.Quantity * sd.UnitPrice), 0
+    ) AS TotalRevenue,
     COUNT(DISTINCT s.BranchID) AS ActiveBranches
 FROM dbo.Sales s
 INNER JOIN dbo.SalesDetails sd
@@ -44,10 +48,13 @@ WHERE s.SaleDate >= @WeekStart
 -- =========================================
 
 SELECT
+    b.BranchID,
     b.BranchName,
     COUNT(DISTINCT s.SaleID) AS TotalTransactions,
-    SUM(sd.Quantity) AS UnitsSold,
-    SUM(sd.Quantity * sd.UnitPrice) AS TotalRevenue
+    COALESCE(SUM(sd.Quantity), 0) AS UnitsSold,
+    COALESCE(
+        SUM(sd.Quantity * sd.UnitPrice), 0
+    ) AS TotalRevenue
 FROM dbo.Sales s
 INNER JOIN dbo.SalesDetails sd
     ON s.SaleID = sd.SaleID
@@ -55,7 +62,9 @@ INNER JOIN dbo.Branches b
     ON s.BranchID = b.BranchID
 WHERE s.SaleDate >= @WeekStart
   AND s.SaleDate < @WeekEnd
-GROUP BY b.BranchName
+GROUP BY
+    b.BranchID,
+    b.BranchName
 ORDER BY TotalRevenue DESC;
 
 -- =========================================
@@ -65,8 +74,10 @@ ORDER BY TotalRevenue DESC;
 SELECT
     s.SaleDate,
     COUNT(DISTINCT s.SaleID) AS TotalTransactions,
-    SUM(sd.Quantity) AS UnitsSold,
-    SUM(sd.Quantity * sd.UnitPrice) AS DailyRevenue
+    COALESCE(SUM(sd.Quantity), 0) AS UnitsSold,
+    COALESCE(
+        SUM(sd.Quantity * sd.UnitPrice), 0
+    ) AS DailyRevenue
 FROM dbo.Sales s
 INNER JOIN dbo.SalesDetails sd
     ON s.SaleID = sd.SaleID
@@ -80,6 +91,7 @@ ORDER BY s.SaleDate;
 -- =========================================
 
 SELECT TOP 10
+    p.ProductID,
     p.ProductName,
     p.Category,
     SUM(sd.Quantity) AS TotalUnitsSold,
@@ -92,9 +104,12 @@ INNER JOIN dbo.Products p
 WHERE s.SaleDate >= @WeekStart
   AND s.SaleDate < @WeekEnd
 GROUP BY
+    p.ProductID,
     p.ProductName,
     p.Category
-ORDER BY TotalUnitsSold DESC;
+ORDER BY
+    TotalUnitsSold DESC,
+    TotalRevenue DESC;
 
 -- =========================================
 -- 6. SALES PERFORMANCE BY CATEGORY
@@ -121,6 +136,10 @@ ORDER BY TotalRevenue DESC;
 SELECT
     @WeekStart AS ReportStartDate,
     @Today AS ReportEndDate,
+    'Monday to Today' AS ReportingPeriod,
     'Weekly Sales Performance Report' AS ReportName;
 
+GO
+
+PRINT 'Weekly sales analysis completed successfully.';
 GO
